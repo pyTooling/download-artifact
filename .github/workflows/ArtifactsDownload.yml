@@ -397,6 +397,187 @@ jobs:
             myDownload/${{ matrix.uploader.name }}-release-1/lib/common.py
             myDownload/${{ matrix.uploader.name }}-release-1/lib/shared.py
 
+  Verify-Backend:
+    name: ${{ matrix.os.icon }} Verify backends on ${{ matrix.os.name }} - Artifact content
+    runs-on: ${{ matrix.os.image }}
+    needs:
+      - Build-1
+    permissions:
+      actions:  read  # required to list the artifacts matching a pattern
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - {icon: '🐧', name: 'Ubuntu',      image: 'ubuntu-26.04',     auto: 'zipline-ci'}
+          - {icon: '⛄', name: 'Ubuntu-ARM',  image: 'ubuntu-26.04-arm', auto: 'zipline-ci'}
+          - {icon: '🍏', name: 'macOS',       image: 'macos-15',         auto: 'zipline-ci'}
+          - {icon: '🪟', name: 'Windows',     image: 'windows-2025',     auto: 'actions'   }
+          - {icon: '🏢', name: 'Windows-ARM', image: 'windows-11-arm',   auto: 'actions'   }
+
+    steps:
+      - name: ⏬ Checkout repository to use local actions
+        uses: actions/checkout@v7
+
+      - name: 📥 Download artifact by the default backend
+        uses: ./
+        id: default
+        with:
+          name: ${{ matrix.os.name }}-release-1
+          path: backend-default
+          investigate: true
+
+      - name: 📥 Download artifact by backend 'actions'
+        uses: ./
+        id: actions
+        with:
+          name: ${{ matrix.os.name }}-release-1
+          backend: actions
+          path: backend-actions
+          investigate: true
+
+      - name: 📥 Download artifact by backend 'auto'
+        uses: ./
+        id: auto
+        with:
+          name: ${{ matrix.os.name }}-release-1
+          backend: auto
+          path: backend-auto
+          investigate: true
+
+      - name: 📥 Download a single artifact matching a pattern by backend 'auto'
+        uses: ./
+        id: pattern
+        with:
+          pattern: ${{ matrix.os.name }}-release-1*
+          backend: auto
+          path: backend-pattern
+          investigate: true
+
+      - name: 📥 Download artifact by backend 'zipline-ci'
+        uses: ./
+        id: zipline
+        continue-on-error: true
+        with:
+          name: ${{ matrix.os.name }}-release-1
+          backend: zipline-ci
+          path: backend-zipline
+          investigate: true
+
+      - name: 📋 Verify selected backends
+        shell: bash
+        run: |
+          # 📋 Verify selected backends
+          errors=0
+          CheckBackend() {
+            if [[ "$2" == "$3" ]]; then
+              printf -- "%s\n" "$1: '$2'"
+            else
+              printf -- "::error title=%s::%s\n" "Verify-Backend" "$1: '$2' instead of '$3'."
+              errors=$((errors + 1))
+            fi
+          }
+
+          CheckBackend "Default"                    "${{ steps.default.outputs.backend }}" "actions"
+          CheckBackend "Backend 'actions'"          "${{ steps.actions.outputs.backend }}" "actions"
+          CheckBackend "Backend 'auto'"             "${{ steps.auto.outputs.backend }}"    "${{ matrix.os.auto }}"
+          CheckBackend "Backend 'auto' (pattern)"   "${{ steps.pattern.outputs.backend }}" "${{ matrix.os.auto }}"
+          # Without a binary for the system, backend 'zipline-ci' fails.
+          CheckBackend "Outcome of 'zipline-ci'"    "${{ steps.zipline.outcome }}"         "${{ matrix.os.auto == 'zipline-ci' && 'success' || 'failure' }}"
+
+          if [[ ${errors} -ne 0 ]]; then
+            exit 1
+          fi
+
+      - name: 📋 Verify extracted artifact content
+        uses: ./.github/actions/check-directory-content
+        with:
+          expected-files: |
+            backend-default/document1.txt
+            backend-default/analysis.log
+            backend-default/build.log
+            backend-default/bin/program.py
+            backend-default/bin/tool.py
+            backend-default/lib/common.py
+            backend-default/lib/shared.py
+            backend-actions/document1.txt
+            backend-actions/analysis.log
+            backend-actions/build.log
+            backend-actions/bin/program.py
+            backend-actions/bin/tool.py
+            backend-actions/lib/common.py
+            backend-actions/lib/shared.py
+            backend-auto/document1.txt
+            backend-auto/analysis.log
+            backend-auto/build.log
+            backend-auto/bin/program.py
+            backend-auto/bin/tool.py
+            backend-auto/lib/common.py
+            backend-auto/lib/shared.py
+            backend-pattern/${{ matrix.os.name }}-release-1/document1.txt
+            backend-pattern/${{ matrix.os.name }}-release-1/analysis.log
+            backend-pattern/${{ matrix.os.name }}-release-1/build.log
+            backend-pattern/${{ matrix.os.name }}-release-1/bin/program.py
+            backend-pattern/${{ matrix.os.name }}-release-1/bin/tool.py
+            backend-pattern/${{ matrix.os.name }}-release-1/lib/common.py
+            backend-pattern/${{ matrix.os.name }}-release-1/lib/shared.py
+          unexpected-files: |
+            backend-default/.config
+            backend-default/bin/.settings
+            backend-default/lib/.library
+            backend-default/__pyTooling_upload_artifact__.tar
+            backend-actions/.config
+            backend-actions/bin/.settings
+            backend-actions/lib/.library
+            backend-actions/__pyTooling_upload_artifact__.tar
+            backend-auto/.config
+            backend-auto/bin/.settings
+            backend-auto/lib/.library
+            backend-auto/__pyTooling_upload_artifact__.tar
+            backend-pattern/${{ matrix.os.name }}-release-1/.config
+            backend-pattern/${{ matrix.os.name }}-release-1/bin/.settings
+            backend-pattern/${{ matrix.os.name }}-release-1/lib/.library
+            backend-pattern/${{ matrix.os.name }}-release-1/__pyTooling_upload_artifact__.tar
+
+      - name: 📋 Verify extracted artifact content (zipline-ci)
+        uses: ./.github/actions/check-directory-content
+        if: matrix.os.name != 'Windows' && matrix.os.name != 'Windows-ARM'
+        with:
+          expected-files: |
+            backend-zipline/document1.txt
+            backend-zipline/analysis.log
+            backend-zipline/build.log
+            backend-zipline/bin/program.py
+            backend-zipline/bin/tool.py
+            backend-zipline/lib/common.py
+            backend-zipline/lib/shared.py
+          unexpected-files: |
+            backend-zipline/.config
+            backend-zipline/bin/.settings
+            backend-zipline/lib/.library
+            backend-zipline/__pyTooling_upload_artifact__.tar
+
+      - name: 📋 Verify file permissions
+        uses: ./.github/actions/file-is-executable
+        if: matrix.os.name != 'Windows' && matrix.os.name != 'Windows-ARM'
+        with:
+          files: |
+            backend-default/bin/program.py
+            backend-default/lib/common.py
+            backend-default/lib/shared.py
+            backend-actions/bin/program.py
+            backend-actions/lib/common.py
+            backend-actions/lib/shared.py
+            backend-auto/bin/program.py
+            backend-auto/lib/common.py
+            backend-auto/lib/shared.py
+            backend-pattern/${{ matrix.os.name }}-release-1/bin/program.py
+            backend-pattern/${{ matrix.os.name }}-release-1/lib/common.py
+            backend-pattern/${{ matrix.os.name }}-release-1/lib/shared.py
+            backend-zipline/bin/program.py
+            backend-zipline/lib/common.py
+            backend-zipline/lib/shared.py
+
   Verify-legacy:
     name: ${{ matrix.os.icon }}⇐${{ matrix.uploader.icon }} Verify legacy upload on ${{ matrix.os.name }} from ${{ matrix.uploader.name }}
     runs-on: ${{ matrix.os.image }}
@@ -457,6 +638,7 @@ jobs:
       - Verify-MultipleArtifacts
       - Verify-SingleMatch
       - Verify-legacy
+      - Verify-Backend
     if: needs.Prepare.outputs.is_release_commit == 'true' && github.event_name != 'schedule'
     permissions:
       contents: write  # required for create tag
@@ -477,6 +659,7 @@ jobs:
       - Verify-MultipleArtifacts
       - Verify-SingleMatch
       - Verify-legacy
+      - Verify-Backend
     if: needs.Prepare.outputs.is_release_tag == 'true'
     permissions:
       contents:      write   # required to create a version branch
