@@ -92,6 +92,7 @@ jobs:
 * [eviden-actions/download-artifact](https://github.com/eviden-actions/download-artifact)
 * [nmerget/download-gzip-artifact](https://github.com/nmerget/download-gzip-artifact)
 * [alehechka/download-tartifact](https://github.com/alehechka/download-tartifact)
+* [zipline-ci/download-artifact](https://github.com/zipline-ci/download-artifact)
 
 ## Contributors
 
