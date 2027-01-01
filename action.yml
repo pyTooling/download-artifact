@@ -70,6 +70,15 @@ inputs:
     type: string
     required: false
     default: ${{ github.run_id }}
+  backend:
+    description: |
+      Action transferring the artifact. Allowed backends:
+        auto: Use 'zipline-ci' where it's supported, otherwise 'actions'
+        actions: Use 'actions/download-artifact' (default)
+        zipline-ci: Use 'zipline-ci/download-artifact' (Linux and macOS only)
+    type: string
+    required: false
+    default: 'actions'
   tarball-name:
     description: |
       Filename of the embedded tarball.
@@ -87,11 +96,67 @@ outputs:
   download-path:
     description: |
       Absolute path where the artifact(s) were downloaded.
-    value: ${{ steps.arrange.outputs.download-path || steps.download.outputs.download-path }}
+    value: ${{ steps.arrange.outputs.download-path || steps.download.outputs.download-path || steps.download-zipline.outputs.download-path }}
+  backend:
+    description: |
+      Backend, which transferred the artifact: 'actions' or 'zipline-ci'.
+    value: ${{ steps.backend.outputs.backend }}
 
 runs:
   using: composite
   steps:
+    - name: 🔀 Select backend
+      id: backend
+      shell: bash
+      env:
+        BACKEND: ${{ inputs.backend }}
+        NAME:    ${{ inputs.name }}
+        PATTERN: ${{ inputs.pattern }}
+      run: |
+        # 🔀 Select backend
+        ANSI_LIGHT_BLUE=$'\x1b[94m'
+        ANSI_NOCOLOR=$'\x1b[0m'
+
+        # Reason, why backend 'zipline-ci' can't be used; empty, if it can.
+        unsupported=""
+        if [[ "${RUNNER_OS}" != "Linux" && "${RUNNER_OS}" != "macOS" ]]; then
+          unsupported="it has no binary for ${RUNNER_OS}"
+        elif [[ "${RUNNER_ARCH}" != "X64" && "${RUNNER_ARCH}" != "ARM64" ]]; then
+          unsupported="it has no binary for architecture ${RUNNER_ARCH}"
+        elif [[ "${RUNNER_OS}" == "Linux" && "$(ldd --version 2>&1)" == *musl* ]]; then
+          unsupported="its Linux binaries need glibc, but this system uses musl"
+        elif [[ "${NAME}" == "" && ( "${PATTERN}" == *[?*+@!]\(* || "${PATTERN}" == *\[\[:* ) ]]; then
+          unsupported="it doesn't support extended globs and character classes as used in pattern '${PATTERN}'"
+        fi
+
+        case "${BACKEND}" in
+          auto)
+            if [[ "${unsupported}" == "" ]]; then
+              backend="zipline-ci"
+            else
+              backend="actions"
+              printf -- "%s\n" "Backend 'zipline-ci' isn't used: ${unsupported}."
+            fi
+            ;;
+          actions)
+            backend="actions"
+            ;;
+          zipline-ci)
+            if [[ "${unsupported}" != "" ]]; then
+              printf -- "::error title=%s::%s\n" "pyTooling/download-artifact" "Backend 'zipline-ci' can't be used: ${unsupported}. Use backend 'auto' or 'actions'."
+              exit 1
+            fi
+            backend="zipline-ci"
+            ;;
+          *)
+            printf -- "::error title=%s::%s\n" "pyTooling/download-artifact" "Unknown backend '${BACKEND}'. Allowed backends: auto, actions, zipline-ci."
+            exit 1
+            ;;
+        esac
+
+        printf -- "%s\n" "Selected backend: ${ANSI_LIGHT_BLUE}${backend}${ANSI_NOCOLOR}"
+        printf -- "backend=%s\n" "${backend}" >> "${GITHUB_OUTPUT}"
+
     - name: 📂 Prepare download directory
       id: prepare
       shell: bash
@@ -115,6 +180,21 @@ runs:
     - name: 📥 Download artifact
       uses: actions/download-artifact@v8
       id: download
+      if: steps.backend.outputs.backend == 'actions'
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ steps.prepare.outputs.download-directory }}
+        pattern: ${{ inputs.pattern }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+        github-token: ${{ inputs.github-token }}
+        repository: ${{ inputs.repository }}
+        run-id: ${{ inputs.run-id }}
+
+    # https://github.com/zipline-ci/download-artifact
+    - name: 📥 Download artifact (zipline-ci)
+      uses: zipline-ci/download-artifact@v8
+      id: download-zipline
+      if: steps.backend.outputs.backend == 'zipline-ci'
       with:
         name: ${{ inputs.name }}
         path: ${{ steps.prepare.outputs.download-directory }}
