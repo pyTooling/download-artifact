@@ -68,11 +68,11 @@ jobs:
 This action extracts the tarball. The transfer from GitHub's artifact storage is done by another action, the backend.
 Input parameter `backend` selects it:
 
-| `backend`           | Linux (x86-64, AArch64) | macOS (x86-64, AArch64) | Windows (x86-64, AArch64) |
-|---------------------|-------------------------|-------------------------|---------------------------|
-| `actions` (default) | `actions`               | `actions`               | `actions`                 |
-| `auto`              | `zipline-ci`            | `zipline-ci`            | `actions`                 |
-| `zipline-ci`        | `zipline-ci`            | `zipline-ci`            | ❌ error                  |
+| `backend`           | Linux x86-64 | Linux AArch64 | macOS x86-64 | macOS AArch64 | Windows x86-64 | Windows AArch64 |
+|---------------------|--------------|---------------|--------------|---------------|----------------|-----------------|
+| `auto`              | `zipline-ci` | `zipline-ci`  | `zipline-ci` | `zipline-ci`  | `actions`      | `actions`       |
+| `actions` (default) | `actions`    | `actions`     | `actions`    | `actions`     | `actions`      | `actions`       |
+| `zipline-ci`        | `zipline-ci` | `zipline-ci`  | `zipline-ci` | `zipline-ci`  | ❌ error       | ❌ error        |
 
 * **`actions`** is [`actions/download-artifact`](https://github.com/actions/download-artifact) by GitHub.
 * **`zipline-ci`** is [`zipline-ci/download-artifact`](https://github.com/zipline-ci/download-artifact) by Zipline. It
